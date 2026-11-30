@@ -1,0 +1,91 @@
+Name: Mazen Ahmed
+ID: 24102131
+
+
+1. What is the job of the Linker and the Loader?
+
+So basically when we write a C program and want to run it, it doesn't just magically work. It goes through a bunch of steps:
+
+Source Code -> Compiler -> Object Code -> Linker -> Executable -> Loader -> Memory
+
+The Linker:
+
+After the compiler does its thing, we end up with .o files (object files). These files have machine code but they're not complete yet. Like if I call printf() in my code, the .o file just has a note saying "hey I need printf but I don't know where it is yet."
+
+That's where the linker comes in. It basically takes all the .o files and connects everything together into one executable. Here's what it does:
+
+- It resolves symbols, meaning it finds where each function actually lives. So if file2.c calls hello() and hello() is defined in file1.c, the linker is what connects them.
+- It handles relocation. Since each .o file thinks it starts at address 0, the linker has to merge everything and fix all the addresses so they actually make sense together.
+- It deals with libraries too. It can either copy library code straight into the executable (static linking) or just leave a reference so the library gets loaded later at runtime (dynamic linking, which is what usually happens with libc).
+
+The Loader:
+
+Okay so now we have an executable sitting on disk, but we still need to actually run it. That's what the loader does, and it's part of the OS.
+
+When I type ./program in the terminal, the loader:
+- Opens the file and reads the header to figure out the format, where the code starts, etc.
+- Sets up memory for the process, putting code, data, stack and heap in the right places.
+- If the program uses shared libraries (like libc.so.6), it loads those into memory too using the dynamic linker (ld-linux-x86-64.so.2).
+- Finally it sets up everything the program needs (arguments, registers, stack pointer) and jumps to the entry point so main() can start running.
+
+
+2. Lab 5 Code and Commands Explanation
+
+Exercise 1: process_creation.c
+
+This one demonstrates how processes are created in Linux using fork().
+
+We include <stdio.h> for printf() and <unistd.h> for fork() and getpid(). The interesting part is when we call fork(), it literally duplicates the entire process. So after that line, there are two processes running the same code.
+
+The way we tell them apart is by checking what fork() returned:
+- If it returned 0, we're in the child process, so we print the child's PID.
+- If it returned something greater than 0, we're in the parent (and that return value is actually the child's PID).
+- If it returned a negative number, something went wrong and fork failed.
+
+One thing worth noting is that since both processes run independently, the order of the output can vary. Sometimes the parent prints first, sometimes the child does.
+
+Exercises 2, 3, and 4: Process Management Commands
+
+These exercises were about managing processes from the terminal:
+- sleep 300 & : This starts sleep in the background (the & is what does that) so we get our terminal back.
+- jobs : Shows us what background jobs are running in this shell session.
+- ps aux | grep sleep : Lists all processes and filters for "sleep" so we can find its PID.
+- kill <PID> : Sends SIGTERM to terminate that process. We can verify it worked by running ps aux | grep sleep again.
+- kill -STOP <PID> : Pauses the process without actually killing it.
+- kill -CONT <PID> : Resumes a paused process.
+
+Exercise 5: file1.c and file2.c (Linker demo)
+
+This is where we see the linker in action with a split program:
+- file1.c has a function hello() that prints "Hello from file1!" but no main().
+- file2.c has main() and calls hello(), with just a prototype at the top so the compiler knows the function exists.
+- We compile them separately with gcc -c, which gives us file1.o and file2.o. At this point file2.o has an unresolved reference to hello().
+- Then we link them together and the linker connects file2.o's call to hello() with the actual function in file1.o. That gives us the final output_program.
+- A nice benefit of this setup is that if we only change file1.c, we just recompile that one file and re-link. No need to recompile file2.c.
+
+Exercise 6: simple_program.c (Loader demo)
+
+This is a straightforward program that just prints "This is a simple program." The point of this exercise is to use ldd to see what happens at load time.
+
+Running ldd simple_program shows three shared libraries:
+- linux-vdso.so.1 : A virtual library the kernel provides to speed up some system calls.
+- libc.so.6 : The C standard library (this is where printf lives).
+- /lib64/ld-linux-x86-64.so.2 : The dynamic linker/loader itself, which is responsible for loading all these libraries when the program starts.
+
+
+3. What the Makefile Does
+
+The Makefile is basically a script that saves us from typing out all the gcc commands by hand every time we want to build or run the programs.
+
+Here's what each part does:
+- CC = gcc : We're using GCC as our compiler.
+- CFLAGS = -Wall -Wextra : These flags turn on extra warnings, which helps catch bugs.
+- TARGETS = process_creation output_program simple_program : The three programs we're building.
+- .PHONY: all run clean : Tells make these are commands, not files. Otherwise if there was a file called "clean" it would get confused.
+- all : Builds all three executables. This is what runs when you just type "make".
+- process_creation rule : Compiles process_creation.c directly into an executable.
+- file1.o and file2.o rules : Compile each file into an object file using -c (no linking yet).
+- output_program rule : Links file1.o and file2.o together into the final executable.
+- simple_program rule : Compiles simple_program.c into an executable.
+- run : Builds everything first if needed, then runs each program and also runs ldd on simple_program.
+- clean : Removes all the compiled stuff (executables and .o files) so we're back to just source code.
